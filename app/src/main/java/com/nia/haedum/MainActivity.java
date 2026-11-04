@@ -45,6 +45,8 @@ public class MainActivity extends ComponentActivity {
     private static final String START_URL = "https://" + HOST + "/assets/index.html";
 
     private WebView web;
+    private boolean pageReady = false;
+    private String pendingJoin = null;
     private AdView adView;
     private FrameLayout adBox;
 
@@ -124,6 +126,8 @@ public class MainActivity extends ComponentActivity {
             public void onPageFinished(WebView view, String url) {
                 // 광고 자리가 있으면 페이지 아래 여백을 줄여서 버튼이 엄지 높이에 머물게 함
                 view.evaluateJavascript("document.documentElement.classList.add('has-ad')", null);
+                pageReady = true;
+                deliverJoin();
             }
 
             @Override
@@ -160,6 +164,8 @@ public class MainActivity extends ComponentActivity {
         };
         getOnBackPressedDispatcher().addCallback(this, back);
 
+        pendingJoin = joinCodeFrom(getIntent());
+
         if (savedInstanceState != null) {
             web.restoreState(savedInstanceState);
         } else {
@@ -190,13 +196,53 @@ public class MainActivity extends ComponentActivity {
         adView.loadAd(new AdRequest.Builder().build());
     }
 
-    /** JS 에서 window.HaedumNative.sync(json) 으로 호출 */
+    /** 가족 초대 링크(com.nia.haedum://join?code=ABC234)로 열렸을 때 */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String code = joinCodeFrom(intent);
+        if (code != null) {
+            pendingJoin = code;
+            deliverJoin();
+        }
+    }
+
+    private static String joinCodeFrom(Intent intent) {
+        if (intent == null || intent.getData() == null) return null;
+        Uri u = intent.getData();
+        if (!"com.nia.haedum".equals(u.getScheme()) || !"join".equals(u.getHost())) return null;
+        String c = u.getQueryParameter("code");
+        if (c == null) return null;
+        c = c.toUpperCase().replaceAll("[^A-Z0-9]", "");
+        return c.length() == 6 ? c : null;
+    }
+
+    private void deliverJoin() {
+        if (!pageReady || pendingJoin == null) return;
+        String code = pendingJoin;
+        pendingJoin = null;
+        web.evaluateJavascript("window.haedumJoin && window.haedumJoin('" + code + "')", null);
+    }
+
+    /** JS 에서 window.HaedumNative.sync(json) / share(text) 로 호출 */
     private class Bridge {
         @JavascriptInterface
         public void sync(String json) {
             Reminders.save(MainActivity.this, json);
             Reminders.reschedule(MainActivity.this);
             if (Reminders.hasCycle(json)) runOnUiThread(MainActivity.this::askNotifyPermissionOnce);
+        }
+
+        /** 가족 초대 보내기: 카톡·문자 등 공유 창 띄우기 */
+        @JavascriptInterface
+        public void share(String text) {
+            runOnUiThread(() -> {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, text);
+                startActivity(Intent.createChooser(send, "해둠 초대 보내기"));
+            });
         }
     }
 

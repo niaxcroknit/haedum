@@ -6,6 +6,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="해둠">
+<meta property="og:title" content="해둠 · 우리 집 집안일 같이 기록하자!">
+<meta property="og:description" content="링크를 누르면 가족 목록에 바로 참여해요.">
+<meta property="og:image" content="https://niaxcroknit.github.io/haedum/icon-512.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -141,6 +144,34 @@ html.has-ad .toast{bottom:90px}
 .toast.show{transform:translate(-50%,0);opacity:1;pointer-events:auto}
 .toast span{overflow:hidden;text-overflow:ellipsis}
 .toast button{border:0;background:transparent;color:var(--accent);font-weight:700;padding:4px 10px;cursor:pointer}
+/* family */
+.ib.on{background:var(--c-sky);color:#fff}
+.by{flex:none;font-size:.72rem;font-weight:600;color:var(--muted);max-width:4.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrow .who{font-size:.75rem;color:var(--muted);white-space:nowrap}
+.fam-lead{margin:0 4px 16px;color:var(--ink2);font-size:.92rem;line-height:1.5}
+.codebox{background:var(--surface);border-radius:16px;padding:16px;text-align:center;margin-bottom:18px}
+.codebox .lbl2{display:block;font-size:.75rem;font-weight:600;color:var(--muted);margin-bottom:4px}
+.codebox b{display:block;font-family:var(--f-num);font-size:2.2rem;font-weight:800;letter-spacing:.12em;margin-bottom:14px;-webkit-user-select:all;user-select:all}
+.row2{display:flex;gap:8px}.row2 .btn{flex:1}
+.btn{border:0;border-radius:12px;padding:12px 14px;font-size:.95rem;font-weight:700;cursor:pointer;background:var(--ink);color:var(--bg);text-align:center;text-decoration:none;display:block}
+.btn.line{background:var(--surface);color:var(--ink)}
+#mBack,.applink{width:100%}
+.btn.big{width:100%;padding:14px;margin-top:4px}
+.applink{margin-top:10px}
+.mems{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}
+.mem{background:var(--surface);border-radius:999px;padding:7px 12px;font-size:.85rem;font-weight:600}
+.mem.me{background:var(--ink);color:var(--bg)}
+.fine{font-size:.75rem;color:var(--muted);margin:6px 4px 14px;line-height:1.5}
+.fine a{color:var(--muted)}
+.or{display:flex;align-items:center;gap:10px;margin:22px 0 12px;color:var(--muted);font-size:.78rem;font-weight:600}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--hair)}
+.joinrow{display:flex;gap:8px}
+.joinrow input{flex:1;min-width:0;font:inherit;font-family:var(--f-num);font-size:1.2rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;border:0;border-radius:12px;background:var(--surface);color:var(--ink);padding:12px 14px}
+.joinrow input:focus{outline:2px solid var(--accent)}
+.err{color:var(--danger);font-size:.85rem;font-weight:600;margin:10px 4px 0;min-height:1em}
+.choice{display:block;width:100%;text-align:left;border:0;border-radius:14px;background:var(--surface);color:var(--ink);padding:14px 16px;margin-bottom:10px;cursor:pointer}
+.choice b{display:block;font-size:.98rem;margin-bottom:3px}.choice span{font-size:.82rem;color:var(--muted)}
+#famClose{color:var(--accent)}
 @media (max-width:350px){.num{font-size:1.5rem}.app{padding-inline:16px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -151,6 +182,7 @@ html.has-ad .toast{bottom:90px}
     <div class="hd">
       <div><h1 class="sr-only">해둠</h1><span class="date" id="date"></span></div>
       <div class="icons">
+        <button class="ib" id="famBtn" type="button" aria-label="가족과 함께 쓰기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.8" cy="9.5" r="2.5"/><path d="M15.6 14.2c2.4-.3 4.3 1.2 4.9 4.3"/></svg></button>
         <button class="ib" id="histBtn" type="button" aria-label="기록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></button>
       </div>
     </div>
@@ -180,6 +212,12 @@ html.has-ad .toast{bottom:90px}
   <div class="chips" id="chips"></div>
   <div class="picker"><div class="colors" id="colors"></div><div class="emojis" id="emojis"></div></div>
   <button class="del" id="delBtn" type="button">삭제</button>
+</div>
+
+<div class="sheet" id="fam" hidden role="dialog" aria-modal="true" aria-labelledby="famTitle">
+  <div class="grab"></div>
+  <div class="sh-top"><span style="width:2.5em"></span><h2 id="famTitle">가족과 함께 쓰기</h2><button id="famClose" type="button">닫기</button></div>
+  <div id="famBody"></div>
 </div>
 
 <div class="toast" id="toast"><span id="toastMsg"></span><button id="undoBtn" type="button">취소</button></div>
@@ -220,7 +258,7 @@ function tile(c){
   const num=today?`<div class="num today">오늘 해둠</div>`:`<div class="num">${s.d}<small>일 전</small></div>`;
   const pill=over?`${s.over}일 지남`:!c.cycle?'':today?`${c.cycle}일마다`:s.over===0?'오늘까지':`${c.cycle-s.d}일 남음`;
   return `<div class="tile${over?' over':needs(s)?' due':''}" style="--tint:var(--p-${L.color});--c:var(--c-${L.color})" role="button" tabindex="0" data-id="${c.id}" aria-label="${esc(c.name)}, ${today?'오늘 함':s.d+'일 전'}. 탭하면 오늘 해둠, 길게 누르면 편집">
-    <div class="t-top"><span class="badge">${L.emoji}</span><span class="nm">${esc(c.name)}</span></div>
+    <div class="t-top"><span class="badge">${L.emoji}</span><span class="nm">${esc(c.name)}</span>${fam&&c.lastBy?`<span class="by">${esc(c.lastBy)}</span>`:''}</div>
     <div class="t-bot">${num}${pill?`<span class="pill">${pill}</span>`:''}</div>
   </div>`;
 }
@@ -244,7 +282,7 @@ function renderHistory(){
   for(const e of ev.slice(0,100)){if(!g[e.d]){g[e.d]=[];order.push(e.d)}g[e.d].push(e)}
   const label=d=>{const n=diff(d,t);if(n===0)return'오늘';if(n===1)return'어제';const x=parse(d);return`${x.getMonth()+1}월 ${x.getDate()}일 ${DOW[x.getDay()]}요일`};
   $('#hlist').innerHTML=ev.length?order.map(d=>`<div class="hgroup"><div class="hdate">${label(d)}</div><div class="hlist">${g[d].map(e=>{const L=look(e.c);
-    return`<div class="hrow"><span class="badge" style="--tint:var(--p-${L.color})">${L.emoji}</span><span class="t">${esc(e.c.name)}</span><span class="gap">${e.gap?`${e.gap}일 만에`:'첫 기록'}</span></div>`}).join('')}</div></div>`).join('')
+    return`<div class="hrow"><span class="badge" style="--tint:var(--p-${L.color})">${L.emoji}</span><span class="t">${esc(e.c.name)}</span>${fam&&e.c.by&&e.c.by[e.d]?`<span class="who">${esc(e.c.by[e.d])}</span>`:''}<span class="gap">${e.gap?`${e.gap}일 만에`:'첫 기록'}</span></div>`}).join('')}</div></div>`).join('')
     :'<div class="empty"><b>아직 기록이 없어요</b>집안일을 해두면 여기에 쌓여요</div>';
 }
 
@@ -257,9 +295,10 @@ $('#undoBtn').onclick=async()=>{const f=undo;undo=null;$('#toast').classList.rem
 async function markDone(id){
   const c=chores.find(x=>x.id===id);if(!c)return;
   if(daysSince(c.last)<=0){showToast('오늘 이미 해뒀어요');return}
-  const prev={last:c.last,history:c.history||[c.last]},t=todayStr();
-  await store.save({...c,last:t,history:[t,...(c.history||[c.last]).filter(x=>x!==t)].slice(0,30)});
-  showToast(`${look(c).emoji} ${c.name} 해둠`,()=>store.save({...c,...prev}));
+  const prev={...c},t=todayStr();
+  if(store.done)await store.done(c,t);
+  else await store.save({...c,last:t,history:[t,...(c.history||[c.last]).filter(x=>x!==t)].slice(0,30)});
+  showToast(`${look(c).emoji} ${c.name} 해둠`,()=>store.save(prev));
 }
 
 /* tap vs long-press */
@@ -308,8 +347,8 @@ function closeSheet(){
   $('#scrim').classList.remove('show');$('#sheet').classList.remove('show');sheet=null;
   setTimeout(()=>{if(!sheet){$('#scrim').hidden=true;$('#sheet').hidden=true}},320);
 }
-$('#scrim').onclick=closeSheet;$('#cancelBtn').onclick=closeSheet;
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet)closeSheet()});
+$('#scrim').onclick=()=>{if(famOpen)closeFam();else closeSheet()};$('#cancelBtn').onclick=closeSheet;
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(famOpen)closeFam();else if(sheet)closeSheet()});
 
 $('#saveBtn').onclick=async()=>{
   if(!sheet)return;
@@ -322,6 +361,8 @@ $('#saveBtn').onclick=async()=>{
   let hist=old&&old.history?[...old.history]:[last];
   if(old&&last!==old.last)hist=[last,...hist.filter(x=>x!==old.last&&x!==last)].sort().reverse().slice(0,30);
   const doc={id,name,last,cycle:cy>0?cy:null,emoji:sheet.emoji,color:sheet.color,history:hist};
+  if(old&&old.by)doc.by=old.by;
+  if(fam)doc.lastBy=old&&last===old.last?old.lastBy||null:(doc.by=Object.assign({},doc.by,{[last]:fam.nickname}),fam.nickname);
   closeSheet();await store.save(doc);showToast(old?'저장했어요':`${doc.emoji} ${name} 추가했어요`);
 };
 $('#delBtn').onclick=async()=>{
@@ -351,15 +392,197 @@ function localStore(){
   return{save:async c=>{const i=chores.findIndex(x=>x.id===c.id);if(i<0)chores.push(c);else chores[i]=c;persist();render()},
     remove:async id=>{chores=chores.filter(x=>x.id!==id);persist();render()}};
 }
-store=localStore();
+/* ---------- 가족 공유 (켠 사람만 서버 사용) ---------- */
+const SB_URL='https://ofddzgicbvogshfzfmbo.supabase.co';
+const SB_KEY='sb_publishable_QM_sKn_I7B3vB15eHRriQg_p6RAfKab';
+const WEB_URL='https://niaxcroknit.github.io/haedum/';
+const FAM_KEY='haedum-family',CACHE_KEY='haedum-family-cache',OPS_KEY='haedum-family-ops',TOKEN_KEY='haedum-device-token';
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(_){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}},del(k){try{localStorage.removeItem(k)}catch(_){}}};
+function deviceToken(){let t=ls.get(TOKEN_KEY,null);if(!t){const a=new Uint8Array(24);crypto.getRandomValues(a);t=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');ls.set(TOKEN_KEY,t)}return t}
+let fam=ls.get(FAM_KEY,null); // {code,nickname,members:[{id,nickname}],meId}
+async function rpc(fn,args){
+  let r;
+  try{r=await fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(args)})}
+  catch(_){const e=new Error('offline');e.offline=true;throw e}
+  const txt=await r.text();
+  if(!r.ok){let m=txt;try{m=JSON.parse(txt).message||txt}catch(_){};const e=new Error(m);e.status=r.status;if(r.status>=500||r.status===0)e.offline=true;throw e}
+  return txt?JSON.parse(txt):null;
+}
+const ERR={no_family:'그 코드의 가족이 없어요. 코드를 다시 확인해 주세요',family_full:'한 가족은 12명까지 함께할 수 있어요',bad_nickname:'이름을 적어 주세요',not_member:'가족에서 빠져 있어요. 코드로 다시 참여해 주세요',too_many:'집안일은 200개까지 만들 수 있어요'};
+const errText=e=>e&&e.offline?'인터넷 연결을 확인해 주세요':(ERR[(e&&e.message)||'']||'잠시 후 다시 해 주세요');
+
+/* 서버 ↔ 화면 형식 */
+function fromServer(c){const by={};const h=(c.history||[]).map(x=>{if(x.by)by[x.d]=x.by;return x.d});
+  return{id:c.id,name:c.name,emoji:c.emoji||undefined,color:c.color||undefined,cycle:c.cycle||null,last:c.last,lastBy:c.lastBy||null,history:h,by}}
+function toServer(c){const by=c.by||{};return{id:c.id,name:c.name,emoji:c.emoji||null,color:c.color||null,cycle:c.cycle||null,last:c.last,lastBy:c.lastBy||null,
+  history:(c.history&&c.history.length?c.history:[c.last]).map(d=>({d,by:by[d]||null}))}}
+
+/* 보낼 것 대기열: 인터넷이 없어도 쌓아 뒀다가 연결되면 순서대로 보냄 */
+let ops=ls.get(OPS_KEY,[]),flushing=null;
+function enqueue(op){ops.push(op);ls.set(OPS_KEY,ops);flush()}
+function flush(){
+  if(flushing)return flushing;
+  flushing=(async()=>{
+    while(fam&&ops.length){
+      const op=ops[0],base={p_code:fam.code,p_token:deviceToken()};
+      try{
+        if(op.t==='up')await rpc('haedum_upsert_chore',{...base,p_chore:op.c});
+        else if(op.t==='done')await rpc('haedum_mark_done',{...base,p_id:op.id,p_date:op.d});
+        else if(op.t==='del')await rpc('haedum_delete_chore',{...base,p_id:op.id});
+      }catch(e){
+        if(e.offline)break;                       // 연결되면 다시
+        if(e.message==='not_member'){kicked();break}
+        console.warn('drop op',op,e.message);      // 고칠 수 없는 요청은 버림
+      }
+      ops.shift();ls.set(OPS_KEY,ops);
+    }
+  })().finally(()=>{flushing=null});
+  return flushing;
+}
+async function pull(){
+  if(!fam)return;
+  await flush();
+  if(ops.length||!fam)return;
+  try{
+    const r=await rpc('haedum_get',{p_code:fam.code,p_token:deviceToken()});
+    if(ops.length||!fam)return;
+    fam={...fam,nickname:r.me.nickname,meId:r.me.id,members:r.members};ls.set(FAM_KEY,fam);
+    chores=r.chores.map(fromServer);ls.set(CACHE_KEY,chores);
+    render();syncNative();paintFamBtn();if(famOpen)paintFam();
+  }catch(e){if(!e.offline&&e.message==='not_member')kicked()}
+}
+function kicked(){
+  // 가족이 사라졌거나 빠졌을 때: 마지막 목록을 혼자 쓰기로 남김
+  const snap=ls.get(CACHE_KEY,chores);ls.set('haedum-v1',snap);
+  fam=null;ls.del(FAM_KEY);ls.del(CACHE_KEY);ops=[];ls.del(OPS_KEY);
+  store=localStore();paintFamBtn();if(famOpen)paintFam();
+  showToast('가족 공유가 끝나서 혼자 쓰기로 돌아왔어요');
+}
+function familyStore(){
+  chores=ls.get(CACHE_KEY,[]);
+  const keep=()=>{ls.set(CACHE_KEY,chores);render();syncNative()};
+  keep();
+  return{
+    save:async c=>{const i=chores.findIndex(x=>x.id===c.id);if(i<0)chores.push(c);else chores[i]=c;keep();enqueue({t:'up',c:toServer(c)})},
+    done:async(c,d)=>{const n={...c,last:d,lastBy:fam.nickname,history:[d,...(c.history||[c.last]).filter(x=>x!==d)].slice(0,30),by:{...(c.by||{}),[d]:fam.nickname}};
+      const i=chores.findIndex(x=>x.id===c.id);chores[i]=n;keep();enqueue({t:'done',id:c.id,d})},
+    remove:async id=>{chores=chores.filter(x=>x.id!==id);keep();enqueue({t:'del',id})}
+  };
+}
+setInterval(()=>{if(fam&&document.visibilityState==='visible')pull()},15000);
+document.addEventListener('visibilitychange',()=>{if(fam&&document.visibilityState==='visible')pull()});
+addEventListener('online',()=>{if(fam)pull()});
+
+/* ---------- 가족 화면 ---------- */
+let famOpen=false,famStep='home',joinCode='',famBusy=false;
+function paintFamBtn(){const b=$('#famBtn');b.classList.toggle('on',!!fam);b.setAttribute('aria-label',fam?'가족 공유 중':'가족과 함께 쓰기')}
+function shareText(code){return`[해둠] 우리 집 집안일 같이 기록하자!\n초대 코드: ${code}\n\n아래 링크를 누르면 바로 참여해요\n${WEB_URL}?join=${code}`}
+const isAndroidWeb=!window.HaedumNative&&/Android/i.test(navigator.userAgent);
+function paintFam(){
+  const el=$('#famBody'),nick=esc((fam&&fam.nickname)||ls.get('haedum-nickname','')||'');
+  if(fam){
+    const mem=(fam.members||[]).map(m=>`<span class="mem${m.id===fam.meId?' me':''}">${esc(m.nickname)}${m.id===fam.meId?' (나)':''}</span>`).join('');
+    el.innerHTML=`<p class="fam-lead">가족 모두 같은 목록을 써요. 누가 해둠을 누르면 다른 폰에도 바로 반영돼요.</p>
+      <div class="codebox"><span class="lbl2">초대 코드</span><b id="famCode">${esc(fam.code)}</b>
+        <div class="row2"><button class="btn" id="famShare" type="button">초대 보내기</button><button class="btn line" id="famCopy" type="button">코드 복사</button></div></div>
+      <div class="lbl">함께하는 사람 ${(fam.members||[]).length}명</div><div class="mems">${mem||'<span class="mem">불러오는 중…</span>'}</div>
+      <div class="group"><div class="field"><label for="famNick">내 이름</label><input id="famNick" maxlength="20" value="${nick}" placeholder="예: 엄마"></div></div>
+      <button class="del" id="famLeave" type="button">가족에서 나가기</button>
+      <p class="fine">나가도 지금 목록은 이 폰에 남아요. 같은 코드로 다시 들어오면 가족 목록이 그대로 있어요.</p>`;
+    $('#famShare').onclick=()=>share(shareText(fam.code));
+    $('#famCopy').onclick=()=>copy(fam.code,'코드를 복사했어요');
+    $('#famNick').onchange=async e=>{const v=e.target.value.trim();if(!v||v===fam.nickname)return;
+      try{await rpc('haedum_set_nickname',{p_code:fam.code,p_token:deviceToken(),p_nickname:v});fam.nickname=v;ls.set(FAM_KEY,fam);ls.set('haedum-nickname',v);showToast('이름을 바꿨어요');pull()}catch(err){showToast(errText(err))}};
+    let sure=false;
+    $('#famLeave').onclick=async e=>{
+      if(!sure){sure=true;e.target.textContent='한 번 더 누르면 나가요';e.target.classList.add('solid');return}
+      try{await flush();await rpc('haedum_leave',{p_code:fam.code,p_token:deviceToken()})}catch(err){if(err.offline){showToast(errText(err));return}}
+      const snap=chores.map(c=>({...c}));ls.set('haedum-v1',snap);
+      fam=null;ls.del(FAM_KEY);ls.del(CACHE_KEY);ops=[];ls.del(OPS_KEY);
+      store=localStore();paintFamBtn();closeFam();showToast('가족에서 나왔어요. 목록은 이 폰에 남겨 뒀어요');
+    };
+    return;
+  }
+  if(famStep==='merge'){
+    el.innerHTML=`<p class="fam-lead">이 폰에 있는 집안일 ${chores.length}개는 어떻게 할까요?</p>
+      <button class="choice" id="mMerge" type="button"><b>가족 목록에 합치기</b><span>이름이 같은 건 하나로 합치고, 더 최근 날짜를 남겨요</span></button>
+      <button class="choice" id="mFam" type="button"><b>가족 목록만 쓰기</b><span>이 폰의 목록은 지우고 가족 목록으로 바꿔요</span></button>
+      <button class="btn line" id="mBack" type="button">뒤로</button>`;
+    $('#mMerge').onclick=()=>doJoin(true);$('#mFam').onclick=()=>doJoin(false);$('#mBack').onclick=()=>{famStep='home';paintFam()};
+    return;
+  }
+  el.innerHTML=`<p class="fam-lead">가족과 같은 집안일 목록을 함께 써요. 누가 언제 했는지도 보여요.</p>
+    <div class="group"><div class="field"><label for="famNick">내 이름</label><input id="famNick" maxlength="20" value="${nick}" placeholder="예: 엄마"></div></div>
+    <p class="fine">가족에게 보이는 이름이에요.</p>
+    <button class="btn big" id="famCreate" type="button">새 가족 만들기</button>
+    <p class="fine">지금 목록이 가족 목록이 되고, 초대 코드가 생겨요.</p>
+    <div class="or"><span>또는 초대 코드로 참여</span></div>
+    <div class="joinrow"><input id="famJoin" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234" value="${esc(joinCode)}"><button class="btn" id="famJoinBtn" type="button">참여</button></div>
+    ${isAndroidWeb&&joinCode?`<a class="btn line applink" href="intent://join?code=${esc(joinCode)}#Intent;scheme=com.nia.haedum;package=com.nia.haedum;end">해둠 앱이 있으면 앱으로 열기</a>`:''}
+    <div class="err" id="famErr" role="alert"></div>
+    <p class="fine">가족 공유를 켜면 집안일 목록과 이름이 해둠 서버에 저장돼요. <a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></p>`;
+  const nickOf=()=>{const v=$('#famNick').value.trim();if(!v){$('#famErr').textContent='내 이름을 먼저 적어 주세요';$('#famNick').focus();return null}ls.set('haedum-nickname',v);return v};
+  $('#famJoin').oninput=e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'');joinCode=e.target.value};
+  $('#famCreate').onclick=async()=>{const n=nickOf();if(!n||famBusy)return;famBusy=true;$('#famErr').textContent='';
+    try{const r=await rpc('haedum_create_family',{p_token:deviceToken(),p_nickname:n,p_chores:chores.map(toServer)});
+      startFamily(r.code,n);showToast('가족을 만들었어요. 초대 코드를 보내 보세요')}catch(e){$('#famErr').textContent=errText(e)}famBusy=false};
+  $('#famJoinBtn').onclick=()=>{const n=nickOf();if(!n)return;joinCode=$('#famJoin').value.trim().toUpperCase();
+    if(joinCode.length!==6){$('#famErr').textContent='초대 코드 6자리를 넣어 주세요';return}
+    if(chores.length){famStep='merge';paintFam()}else doJoin(false)};
+}
+async function doJoin(merge){
+  if(famBusy)return;famBusy=true;const n=ls.get('haedum-nickname','');
+  try{
+    const r=await rpc('haedum_join_family',{p_code:joinCode,p_token:deviceToken(),p_nickname:n});
+    const mine=chores.map(c=>({...c}));
+    startFamily(r.code,n);
+    if(merge){
+      const g=await rpc('haedum_get',{p_code:r.code,p_token:deviceToken()});
+      const theirs=g.chores.map(fromServer),byName=new Map(theirs.map(c=>[c.name.trim(),c]));
+      for(const c of mine){
+        const t=byName.get(c.name.trim());
+        if(t){if(c.last>t.last)enqueue({t:'done',id:t.id,d:c.last})}
+        else enqueue({t:'up',c:toServer({...c,id:c.id+'-'+Math.random().toString(36).slice(2,6)})});
+      }
+    }
+    await pull();joinCode='';famStep='home';closeFam();
+    showToast(merge?'가족 목록에 합쳤어요':'가족 목록으로 바꿨어요');
+  }catch(e){famStep='home';paintFam();$('#famErr').textContent=errText(e)}
+  famBusy=false;
+}
+function startFamily(code,nickname){fam={code,nickname,members:[]};ls.set(FAM_KEY,fam);ls.set(CACHE_KEY,chores);store=familyStore();paintFamBtn();paintFam();pull()}
+async function share(text){
+  try{if(window.HaedumNative&&HaedumNative.share){HaedumNative.share(text);return}}catch(_){}
+  try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==='AbortError')return}
+  copy(text,'초대 문구를 복사했어요. 카톡에 붙여 넣어 보내세요');
+}
+async function copy(text,msg){try{await navigator.clipboard.writeText(text);showToast(msg)}catch(_){showToast('복사가 안 됐어요. 코드를 길게 눌러 복사해 주세요')}}
+function openFam(code){
+  if(code&&!fam)joinCode=String(code).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+  if(sheet)closeSheet();famStep='home';famOpen=true;paintFam();
+  $('#scrim').hidden=false;$('#fam').hidden=false;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{$('#scrim').classList.add('show');$('#fam').classList.add('show')}));
+  if(fam)pull();
+}
+function closeFam(){famOpen=false;$('#scrim').classList.remove('show');$('#fam').classList.remove('show');
+  setTimeout(()=>{if(!famOpen&&!sheet){$('#scrim').hidden=true}if(!famOpen)$('#fam').hidden=true},320)}
+$('#famBtn').onclick=()=>openFam();
+$('#famClose').onclick=closeFam;
+window.haedumJoin=code=>{if(fam&&fam.code===String(code).toUpperCase()){openFam();return}openFam(code)};
+
+/* 시작: 가족 공유를 켠 사람만 서버 목록을 씀 */
+if(fam){store=familyStore();pull()}else store=localStore();
+paintFamBtn();
+(()=>{const c=new URLSearchParams(location.search).get('join');if(c){history.replaceState(null,'',location.pathname);setTimeout(()=>window.haedumJoin(c),300)}})();
 
 /* 안드로이드 앱에서 호출: 뒤로가기 처리 / 앱으로 돌아왔을 때 새로고침 */
 window.haedumBack=()=>{
+  if(famOpen){closeFam();return true}
   if(sheet){closeSheet();return true}
   if(view==='history'){$('#backBtn').click();return true}
   return false;
 };
-window.haedumRefresh=()=>{lastDay=todayStr();setDate();render()};
+window.haedumRefresh=()=>{lastDay=todayStr();setDate();render();if(fam)pull()};
 
 let lastDay=todayStr();
 setInterval(()=>{if(todayStr()!==lastDay){lastDay=todayStr();setDate();render()}},60000);
