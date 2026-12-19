@@ -1,5 +1,5 @@
 // 해둠 웹 알림 보내기. pg_cron 이 매시간 부름.
-// 그 사람 시간으로 9시가 지났고, 오늘이 주기가 끝나는 날(넘기기 하루 전)인 집안일이 있으면 알림 한 개를 보냄.
+// 그 사람 시간으로 9시가 지났고, 오늘이 '1일 남음'인 집안일이 (매일 하는 일은 '오늘까지') 있으면 알림 한 개를 보냄.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { sendPush } from "./webpush.ts";
 
@@ -11,10 +11,11 @@ type Due = { id: string; name: string; emoji: string; last: string; cycle: numbe
 function message(due: Due[]) {
   if (due.length === 1) {
     const d = due[0];
-    return { title: `${d.emoji ? d.emoji + " " : ""}${d.name}, 오늘 할 차례예요`, body: `${d.cycle}일 주기가 오늘까지예요` };
+    const when = d.cycle === 1 ? "오늘" : "내일";
+    return { title: `${d.emoji ? d.emoji + " " : ""}${d.name}, ${when}까지 해 주세요`, body: `${d.cycle}일 주기가 ${when}까지예요` };
   }
   const names = due.map((d) => d.name);
-  return { title: `오늘 할 집안일 ${due.length}개`, body: names.length > 3 ? names.slice(0, 3).join(", ") + " 외" : names.join(", ") };
+  return { title: `곧 할 때 되는 집안일 ${due.length}개`, body: names.length > 3 ? names.slice(0, 3).join(", ") + " 외" : names.join(", ") };
 }
 
 Deno.serve(async (req) => {

@@ -309,7 +309,7 @@ AS $function$
          jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'emoji', x.emoji, 'last', to_char(x.last, 'YYYY-MM-DD'), 'cycle', x.cycle) order by x.name)
     from public.haedum_push_subs s join src x on x.token_hash = s.token_hash
    where (now() at time zone s.tz)::time >= time '09:00'
-     and x.last + x.cycle = (now() at time zone s.tz)::date   -- 주기가 끝나는 날(넘기기 하루 전)
+     and x.last + greatest(x.cycle - 1, 1) = (now() at time zone s.tz)::date   -- '1일 남음' 날 (매일 하는 일은 '오늘까지' 날)
      and (s.sent->>x.id) is distinct from to_char(x.last, 'YYYY-MM-DD')
    group by s.token_hash, s.endpoint, s.p256dh, s.auth
 $function$;
