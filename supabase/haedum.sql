@@ -1,4 +1,4 @@
--- 해둠(com.nia.haedum) 가족 공유. Supabase 프로젝트 trip-agree 에 적용됨 (마이그레이션: haedum_family_sharing, haedum_history_limit_fix, haedum_rename_updates_history, haedum_web_push, haedum_push_family)
+-- 해둠(com.nia.haedum) 가족 공유. Supabase 프로젝트 trip-agree 에 적용됨 (마이그레이션: haedum_family_sharing, haedum_history_limit_fix, haedum_rename_updates_history, haedum_web_push, haedum_push_family, haedum_push_day_before, haedum_push_one_day_left, haedum_push_daily_and_mute, haedum_push_result_keep_today)
 -- 테이블은 직접 접근 불가. 앱은 haedum_* 함수만 호출한다.
 
 create table public.haedum_families (
@@ -236,7 +236,8 @@ create table public.haedum_push_subs (
   tz           text not null default 'Asia/Seoul',
   chores       jsonb not null default '[]'::jsonb,   -- [{id,name,emoji,last,cycle}] 혼자 쓰는 기기용
   family_code  text,                                  -- 가족 공유 중이면 서버의 가족 목록을 봄
-  sent         jsonb not null default '{}'::jsonb,   -- {chore id: 알림 보낸 last 날짜}
+  muted        jsonb not null default '[]'::jsonb,   -- 알림 끈 집안일 id (이 기기만)
+  sent         jsonb not null default '{}'::jsonb,   -- {chore id: 알림 보낸 현지 날짜} 하루 한 번
   fail_count   int not null default 0,
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now(),
@@ -245,13 +246,13 @@ create table public.haedum_push_subs (
 alter table public.haedum_push_subs enable row level security;
 revoke all on public.haedum_push_subs from anon, authenticated;
 
-CREATE OR REPLACE FUNCTION public.haedum_push_save(p_token text, p_endpoint text, p_p256dh text, p_auth text, p_tz text, p_chores jsonb, p_code text DEFAULT NULL::text)
+CREATE OR REPLACE FUNCTION public.haedum_push_save(p_token text, p_endpoint text, p_p256dh text, p_auth text, p_tz text, p_chores jsonb, p_code text DEFAULT NULL::text, p_muted jsonb DEFAULT '[]'::jsonb)
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public', 'extensions'
 AS $function$
-declare v_tz text := coalesce(nullif(btrim(p_tz), ''), 'Asia/Seoul'); v_chores jsonb; v_code text;
+declare v_tz text := coalesce(nullif(btrim(p_tz), ''), 'Asia/Seoul'); v_chores jsonb; v_code text; v_muted jsonb;
 begin
   if p_token is null or char_length(p_token) < 32 then raise exception 'bad_token'; end if;
   if p_endpoint is null or char_length(p_endpoint) > 1000 or p_endpoint !~
@@ -259,7 +260,6 @@ begin
   then raise exception 'bad_endpoint'; end if;
   if char_length(coalesce(p_p256dh, '')) not between 80 and 100 or char_length(coalesce(p_auth, '')) not between 16 and 30 then raise exception 'bad_keys'; end if;
   if not exists (select 1 from pg_timezone_names where name = v_tz) then v_tz := 'Asia/Seoul'; end if;
-  -- 그 가족의 진짜 구성원일 때만 가족 목록을 연결
   select m.family_code into v_code from public.haedum_members m
    where m.family_code = upper(btrim(p_code)) and m.token_hash = public.haedum_hash(p_token);
   select coalesce(jsonb_agg(jsonb_build_object(
@@ -269,12 +269,15 @@ begin
     from (select e from jsonb_array_elements(coalesce(p_chores, '[]'::jsonb)) e
            where (e->>'last') ~ '^\d{4}-\d{2}-\d{2}$' and coalesce((e->>'cycle')::int, 0) between 1 and 365
            limit 200) s;
+  select coalesce(jsonb_agg(left(x, 40)), '[]'::jsonb) into v_muted
+    from (select x from jsonb_array_elements_text(case when jsonb_typeof(p_muted) = 'array' then p_muted else '[]'::jsonb end) x limit 200) m;
   delete from public.haedum_push_subs where endpoint = p_endpoint and token_hash <> public.haedum_hash(p_token);
-  insert into public.haedum_push_subs as s (token_hash, endpoint, p256dh, auth, tz, chores, family_code, updated_at)
-  values (public.haedum_hash(p_token), p_endpoint, p_p256dh, p_auth, v_tz, v_chores, v_code, now())
+  insert into public.haedum_push_subs as s (token_hash, endpoint, p256dh, auth, tz, chores, family_code, muted, updated_at)
+  values (public.haedum_hash(p_token), p_endpoint, p_p256dh, p_auth, v_tz, v_chores, v_code, v_muted, now())
   on conflict (token_hash) do update set endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth,
-    tz = excluded.tz, chores = excluded.chores, family_code = excluded.family_code, updated_at = now(), fail_count = 0;
-end $function$;
+    tz = excluded.tz, chores = excluded.chores, family_code = excluded.family_code, muted = excluded.muted, updated_at = now(), fail_count = 0;
+end $function$
+;
 
 CREATE OR REPLACE FUNCTION public.haedum_push_remove(p_token text)
  RETURNS void
@@ -285,7 +288,8 @@ AS $function$
 begin
   if p_token is null or char_length(p_token) < 32 then raise exception 'bad_token'; end if;
   delete from public.haedum_push_subs where token_hash = public.haedum_hash(p_token);
-end $function$;
+end $function$
+;
 
 CREATE OR REPLACE FUNCTION public.haedum_push_due()
  RETURNS TABLE(token_hash text, endpoint text, p256dh text, auth text, due jsonb)
@@ -294,7 +298,6 @@ CREATE OR REPLACE FUNCTION public.haedum_push_due()
  SET search_path TO 'public'
 AS $function$
   with src as (
-    -- 가족 구성원이면 가족 목록, 아니면 기기가 보낸 목록
     select s.token_hash, c.id, c.name, coalesce(c.emoji, '') emoji, c.last, c.cycle
       from public.haedum_push_subs s
       join public.haedum_members m on m.family_code = s.family_code and m.token_hash = s.token_hash
@@ -306,13 +309,17 @@ AS $function$
      where not exists (select 1 from public.haedum_members m where m.family_code = s.family_code and m.token_hash = s.token_hash)
   )
   select s.token_hash, s.endpoint, s.p256dh, s.auth,
-         jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'emoji', x.emoji, 'last', to_char(x.last, 'YYYY-MM-DD'), 'cycle', x.cycle) order by x.name)
+         jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'emoji', x.emoji, 'last', to_char(x.last, 'YYYY-MM-DD'), 'cycle', x.cycle,
+                   'left', (x.last + x.cycle) - (now() at time zone s.tz)::date)            -- 1 내일까지, 0 오늘까지, -n n일 지남
+                   order by (x.last + x.cycle), x.name)
     from public.haedum_push_subs s join src x on x.token_hash = s.token_hash
    where (now() at time zone s.tz)::time >= time '09:00'
-     and x.last + greatest(x.cycle - 1, 1) = (now() at time zone s.tz)::date   -- '1일 남음' 날 (매일 하는 일은 '오늘까지' 날)
-     and (s.sent->>x.id) is distinct from to_char(x.last, 'YYYY-MM-DD')
+     and (now() at time zone s.tz)::date >= x.last + greatest(x.cycle - 1, 1)                  -- '1일 남음' 날부터 할 때까지
+     and not (s.muted ? x.id)
+     and (s.sent->>x.id) is distinct from to_char((now() at time zone s.tz)::date, 'YYYY-MM-DD') -- 하루 한 번
    group by s.token_hash, s.endpoint, s.p256dh, s.auth
-$function$;
+$function$
+;
 
 CREATE OR REPLACE FUNCTION public.haedum_push_result(p_token_hash text, p_status integer, p_due jsonb)
  RETURNS void
@@ -324,15 +331,20 @@ begin
   if p_status in (404, 410) then
     delete from public.haedum_push_subs where token_hash = p_token_hash;
   elsif p_status between 200 and 299 then
+    -- 오늘 보낸 것만 남기고(옛 날짜는 정리) 이번에 보낸 것을 더함
     update public.haedum_push_subs s set
-      sent = s.sent || (select coalesce(jsonb_object_agg(d->>'id', d->>'last'), '{}'::jsonb) from jsonb_array_elements(p_due) d),
+      sent = coalesce((select jsonb_object_agg(k, v) from jsonb_each_text(s.sent) t(k, v)
+                        where v = to_char((now() at time zone s.tz)::date, 'YYYY-MM-DD')), '{}'::jsonb)
+          || (select coalesce(jsonb_object_agg(d->>'id', to_char((now() at time zone s.tz)::date, 'YYYY-MM-DD')), '{}'::jsonb)
+                from jsonb_array_elements(p_due) d),
       last_sent_at = now(), fail_count = 0
     where s.token_hash = p_token_hash;
   else
     update public.haedum_push_subs set fail_count = fail_count + 1 where token_hash = p_token_hash;
     delete from public.haedum_push_subs where token_hash = p_token_hash and fail_count >= 20;
   end if;
-end $function$;
+end $function$
+;
 
 CREATE OR REPLACE FUNCTION public.haedum_push_config()
  RETURNS jsonb
@@ -343,10 +355,11 @@ AS $function$
   select jsonb_build_object(
     'jwk', (select decrypted_secret::jsonb from vault.decrypted_secrets where name = 'haedum_vapid_jwk'),
     'cron', (select decrypted_secret from vault.decrypted_secrets where name = 'haedum_cron_secret'))
-$function$;
+$function$
+;
 
-revoke all on function public.haedum_push_save(text, text, text, text, text, jsonb, text), public.haedum_push_remove(text) from public;
-grant execute on function public.haedum_push_save(text, text, text, text, text, jsonb, text), public.haedum_push_remove(text) to anon, authenticated;
+revoke all on function public.haedum_push_save(text, text, text, text, text, jsonb, text, jsonb), public.haedum_push_remove(text) from public;
+grant execute on function public.haedum_push_save(text, text, text, text, text, jsonb, text, jsonb), public.haedum_push_remove(text) to anon, authenticated;
 revoke all on function public.haedum_push_due(), public.haedum_push_result(text, int, jsonb), public.haedum_push_config() from public, anon, authenticated;
 grant execute on function public.haedum_push_due(), public.haedum_push_result(text, int, jsonb), public.haedum_push_config() to service_role;
 

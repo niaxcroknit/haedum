@@ -1,21 +1,23 @@
 // 해둠 웹 알림 보내기. pg_cron 이 매시간 부름.
-// 그 사람 시간으로 9시가 지났고, 오늘이 '1일 남음'인 집안일이 (매일 하는 일은 '오늘까지') 있으면 알림 한 개를 보냄.
+// 그 사람 시간으로 9시가 지나면, '1일 남음' 날부터 할 때까지 매일 아침 알림 한 개 (알림 끈 집안일은 빼고).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { sendPush } from "./webpush.ts";
 
 const SUBJECT = "https://niaxcroknit.github.io/haedum/";
 const APP_URL = "https://niaxcroknit.github.io/haedum/";
 
-type Due = { id: string; name: string; emoji: string; last: string; cycle: number };
+type Due = { id: string; name: string; emoji: string; last: string; cycle: number; left: number };
 
 function message(due: Due[]) {
   if (due.length === 1) {
     const d = due[0];
-    const when = d.cycle === 1 ? "오늘" : "내일";
-    return { title: `${d.emoji ? d.emoji + " " : ""}${d.name}, ${when}까지 해 주세요`, body: `${d.cycle}일 주기가 ${when}까지예요` };
+    const head = `${d.emoji ? d.emoji + " " : ""}${d.name}`;
+    if (d.left >= 1) return { title: `${head}, 내일까지 해 주세요`, body: `${d.cycle}일 주기가 내일까지예요` };
+    if (d.left === 0) return { title: `${head}, 오늘까지 해 주세요`, body: `${d.cycle}일 주기가 오늘까지예요` };
+    return { title: `${head}, ${-d.left}일 지났어요`, body: `${d.cycle}일 주기를 ${-d.left}일 넘겼어요` };
   }
   const names = due.map((d) => d.name);
-  return { title: `곧 할 때 되는 집안일 ${due.length}개`, body: names.length > 3 ? names.slice(0, 3).join(", ") + " 외" : names.join(", ") };
+  return { title: `챙길 집안일 ${due.length}개`, body: names.length > 3 ? names.slice(0, 3).join(", ") + " 외" : names.join(", ") };
 }
 
 Deno.serve(async (req) => {

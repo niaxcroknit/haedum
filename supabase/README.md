@@ -21,7 +21,8 @@
 - `haedum_push_subs` 알림 켠 기기(푸시 주소·키, 시간대, 주기 있는 집안일, 가족 코드)
 - 웹앱이 부르는 함수: `haedum_push_save`(켜기·목록 갱신), `haedum_push_remove`(끄기)
 - 매시 5분 pg_cron → Edge Function `haedum-push`(`supabase/functions/haedum-push`)
-  → 현지 시간 9시가 지났고 오늘이 '1일 남음'인 집안일이 있으면 알림 1개 (매일 하는 일은 '오늘까지' 날)
+  → 현지 시간 9시가 지났고 '1일 남음' 날부터 할 때까지 매일 아침 알림 1개 (매일 하는 일은 '오늘까지' 날부터)
+- 집안일마다 알림 끄기: 기기별 `muted`(id 목록), 가족 목록이어도 내 알림만 꺼짐
 - 가족 공유 중인 기기는 서버의 가족 목록을 보고 판단(다른 가족이 해둠을 누르면 알림 안 감)
 - 푸시 서버가 404/410을 주면(알림 꺼짐·앱 삭제) 자동으로 지움, 다른 실패가 20번 쌓여도 지움
 - 비밀값은 Supabase Vault: `haedum_vapid_jwk`, `haedum_cron_secret`

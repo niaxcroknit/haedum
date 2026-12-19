@@ -177,6 +177,10 @@ html.has-ad .toast{bottom:90px}
 .steps li:last-child{border-bottom:0}
 .steps li::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:50%;background:var(--field);display:grid;place-items:center;font-size:.8rem;font-weight:700;color:var(--ink2)}
 .ntf-state{display:flex;align-items:center;gap:10px;background:var(--surface);border-radius:16px;padding:14px 16px;margin-bottom:18px;font-weight:700}
+.nrow{cursor:pointer}.nrow .badge{width:28px;height:28px;font-size:.95rem}.nrow .t{flex:1;min-width:0;font-weight:600;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nrow .unit{font-size:.78rem}
+.field input.sw{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;border-radius:999px;background:var(--hair);position:relative;cursor:pointer;transition:background .2s;padding:0}
+.field input.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .2s}
+.field input.sw:checked{background:var(--ok)}.field input.sw:checked::after{transform:translateX(20px)}
 .ntf-state i{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}
 @media (max-width:350px){.num{font-size:1.5rem}.app{padding-inline:16px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -586,17 +590,17 @@ window.haedumJoin=code=>{if(fam&&fam.code===String(code).toUpperCase()){openFam(
 
 /* ---------- 웹 알림 (켠 사람만 서버 사용, 안드로이드 앱은 자체 알림) ---------- */
 const VAPID='BJMe-UhDw6Cwz2L_M4qg2Mtt76ekFqAkWLo9sOHYm_x_o82dmOzFGAG90bmr5-x07VYXaDkr9KvwnJ2SY26TBhY';
-const PUSH_KEY='haedum-push';
+const PUSH_KEY='haedum-push',MUTE_KEY='haedum-push-muted';
 const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const pushOK='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
-let ntfOpen=false,pushOn=!!ls.get(PUSH_KEY,false),pushBusy=false,pushTimer=null,pushSig='';
+let ntfOpen=false,pushOn=!!ls.get(PUSH_KEY,false),muted=ls.get(MUTE_KEY,[]),pushBusy=false,pushTimer=null,pushSig='';
 const b64uBytes=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
 const pushChores=()=>chores.filter(c=>c.cycle).map(c=>({id:c.id,name:c.name,emoji:look(c).emoji,last:c.last,cycle:c.cycle}));
 async function pushSub(){const reg=await navigator.serviceWorker.ready;return reg.pushManager.getSubscription()}
 async function savePush(sub,force){
   const j=sub.toJSON(),body={p_token:deviceToken(),p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth,
-    p_tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Seoul',p_chores:pushChores(),p_code:fam?fam.code:null};
+    p_tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Seoul',p_chores:pushChores(),p_code:fam?fam.code:null,p_muted:muted};
   const sig=JSON.stringify(body);if(!force&&sig===pushSig)return;
   await rpc('haedum_push_save',body);pushSig=sig;
 }
@@ -621,9 +625,16 @@ async function pushDisable(){
   catch(e){showToast(errText(e))}
   finally{pushBusy=false}
 }
+/* 집안일마다 알림 켜고 끄기 (이 기기에만 적용, 가족 목록이어도 내 알림만 바뀜) */
+function muteList(){
+  const a=sorted(chores.filter(c=>c.cycle));
+  if(!a.length)return'<p class="fine">주기를 정해 둔 집안일이 없어요. 집안일을 길게 눌러 주기를 정하면 여기에 나와요.</p>';
+  return`<div class="group">${a.map(c=>{const L=look(c);return`<label class="field nrow"><span class="badge" style="--tint:var(--p-${L.color})">${L.emoji}</span><span class="t">${esc(c.name)}</span><span class="unit">${c.cycle}일마다</span><input type="checkbox" class="sw" data-mute="${esc(c.id)}"${muted.includes(c.id)?'':' checked'} aria-label="${esc(c.name)} 알림"></label>`}).join('')}</div>
+    ${chores.some(c=>!c.cycle)?'<p class="fine">주기가 없는 집안일은 알림이 없어요.</p>':''}`;
+}
 function paintNtfBtn(){const b=$('#ntfBtn');b.classList.toggle('on',pushOn);b.setAttribute('aria-label',pushOn?'알림 켜짐':'알림')}
 function paintNtf(){
-  const el=$('#ntfBody'),lead='<p class="fam-lead">주기를 넘기기 전에 챙길 수 있게, ‘1일 남음’이 되는 날 아침 9시쯤 알려 드려요.</p>';
+  const el=$('#ntfBody'),lead='<p class="fam-lead">‘1일 남음’이 되는 날부터 해둠을 누를 때까지 매일 아침 9시쯤 알려 드려요.</p>';
   if(isIOS&&!standalone){
     el.innerHTML=lead+`<p class="fam-lead">아이폰은 해둠을 <b>홈 화면에 추가</b>해야 알림을 받을 수 있어요.</p>
       <ol class="steps"><li>사파리 아래쪽 공유 버튼 누르기</li><li>‘홈 화면에 추가’ 누르기</li><li>홈 화면의 해둠 아이콘으로 열기</li><li>여기서 ‘알림 켜기’ 누르기</li></ol>
@@ -633,9 +644,13 @@ function paintNtf(){
     el.innerHTML=lead+`<p class="fam-lead">알림이 막혀 있어요. ${isIOS?'설정 → 알림 → 해둠':'브라우저 사이트 설정'}에서 알림을 허용한 뒤 다시 열어 주세요.</p>`;return}
   if(pushOn){
     el.innerHTML=`<div class="ntf-state"><i></i>알림 켜짐</div>${lead}
-      <button class="del" id="ntfOff" type="button">알림 끄기</button>
+      <div class="lbl">알림 받을 집안일</div>${muteList()}
+      <button class="del" id="ntfOff" type="button">알림 전체 끄기</button>
       <p class="fine">집안일 목록과 주기가 해둠 서버에 저장돼요. 알림을 끄면 바로 지워져요. <a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></p>`;
-    $('#ntfOff').onclick=pushDisable;return}
+    $('#ntfOff').onclick=pushDisable;
+    el.querySelectorAll('[data-mute]').forEach(x=>x.onchange=()=>{const id=x.dataset.mute;
+      muted=x.checked?muted.filter(m=>m!==id):[...new Set([...muted,id])];ls.set(MUTE_KEY,muted);syncPush()});
+    return}
   el.innerHTML=lead+`<button class="btn big" id="ntfOn" type="button">알림 켜기</button>
     <p class="fine">알림을 켜면 알림 보낼 주소와 집안일 이름·주기·마지막 날짜가 해둠 서버에 저장돼요. <a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></p>`;
   $('#ntfOn').onclick=pushEnable;
