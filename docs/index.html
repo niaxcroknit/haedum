@@ -623,7 +623,7 @@ async function pushDisable(){
 }
 function paintNtfBtn(){const b=$('#ntfBtn');b.classList.toggle('on',pushOn);b.setAttribute('aria-label',pushOn?'알림 켜짐':'알림')}
 function paintNtf(){
-  const el=$('#ntfBody'),lead='<p class="fam-lead">주기를 넘긴 집안일이 있으면 다음 날 아침 9시쯤 알려 드려요.</p>';
+  const el=$('#ntfBody'),lead='<p class="fam-lead">주기가 끝나는 날 아침 9시쯤 알려 드려요. 넘기기 전에 챙길 수 있게요.</p>';
   if(isIOS&&!standalone){
     el.innerHTML=lead+`<p class="fam-lead">아이폰은 해둠을 <b>홈 화면에 추가</b>해야 알림을 받을 수 있어요.</p>
       <ol class="steps"><li>사파리 아래쪽 공유 버튼 누르기</li><li>‘홈 화면에 추가’ 누르기</li><li>홈 화면의 해둠 아이콘으로 열기</li><li>여기서 ‘알림 켜기’ 누르기</li></ol>
