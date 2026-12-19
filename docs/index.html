@@ -171,7 +171,13 @@ html.has-ad .toast{bottom:90px}
 .err{color:var(--danger);font-size:.85rem;font-weight:600;margin:10px 4px 0;min-height:1em}
 .choice{display:block;width:100%;text-align:left;border:0;border-radius:14px;background:var(--surface);color:var(--ink);padding:14px 16px;margin-bottom:10px;cursor:pointer}
 .choice b{display:block;font-size:.98rem;margin-bottom:3px}.choice span{font-size:.82rem;color:var(--muted)}
-#famClose{color:var(--accent)}
+#famClose,#ntfClose{color:var(--accent)}
+.steps{background:var(--surface);border-radius:16px;padding:6px 16px;margin:0 0 18px;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--hair);font-size:.92rem}
+.steps li:last-child{border-bottom:0}
+.steps li::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:50%;background:var(--field);display:grid;place-items:center;font-size:.8rem;font-weight:700;color:var(--ink2)}
+.ntf-state{display:flex;align-items:center;gap:10px;background:var(--surface);border-radius:16px;padding:14px 16px;margin-bottom:18px;font-weight:700}
+.ntf-state i{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}
 @media (max-width:350px){.num{font-size:1.5rem}.app{padding-inline:16px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -183,6 +189,7 @@ html.has-ad .toast{bottom:90px}
       <div><h1 class="sr-only">해둠</h1><span class="date" id="date"></span></div>
       <div class="icons">
         <button class="ib" id="famBtn" type="button" aria-label="가족과 함께 쓰기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.8" cy="9.5" r="2.5"/><path d="M15.6 14.2c2.4-.3 4.3 1.2 4.9 4.3"/></svg></button>
+        <button class="ib" id="ntfBtn" type="button" aria-label="알림" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10a6 6 0 0 1 12 0c0 4.5 1.8 6 1.8 6H4.2S6 14.5 6 10"/><path d="M10 19.5a2.2 2.2 0 0 0 4 0"/></svg></button>
         <button class="ib" id="histBtn" type="button" aria-label="기록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></button>
       </div>
     </div>
@@ -218,6 +225,12 @@ html.has-ad .toast{bottom:90px}
   <div class="grab"></div>
   <div class="sh-top"><span style="width:2.5em"></span><h2 id="famTitle">가족과 함께 쓰기</h2><button id="famClose" type="button">닫기</button></div>
   <div id="famBody"></div>
+</div>
+
+<div class="sheet" id="ntf" hidden role="dialog" aria-modal="true" aria-labelledby="ntfTitle">
+  <div class="grab"></div>
+  <div class="sh-top"><span style="width:2.5em"></span><h2 id="ntfTitle">알림</h2><button id="ntfClose" type="button">닫기</button></div>
+  <div id="ntfBody"></div>
 </div>
 
 <div class="toast" id="toast"><span id="toastMsg"></span><button id="undoBtn" type="button">취소</button></div>
@@ -347,8 +360,8 @@ function closeSheet(){
   $('#scrim').classList.remove('show');$('#sheet').classList.remove('show');sheet=null;
   setTimeout(()=>{if(!sheet){$('#scrim').hidden=true;$('#sheet').hidden=true}},320);
 }
-$('#scrim').onclick=()=>{if(famOpen)closeFam();else closeSheet()};$('#cancelBtn').onclick=closeSheet;
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(famOpen)closeFam();else if(sheet)closeSheet()});
+$('#scrim').onclick=()=>{if(ntfOpen)closeNtf();else if(famOpen)closeFam();else closeSheet()};$('#cancelBtn').onclick=closeSheet;
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(ntfOpen)closeNtf();else if(famOpen)closeFam();else if(sheet)closeSheet()});
 
 $('#saveBtn').onclick=async()=>{
   if(!sheet)return;
@@ -381,6 +394,7 @@ const SEED=[
 /* 안드로이드 앱에 목록을 넘겨서 주기 초과 알림을 예약 (웹에서는 아무 일도 안 함) */
 function syncNative(){
   try{if(window.HaedumNative)HaedumNative.sync(JSON.stringify(chores.map(c=>({id:c.id,name:c.name,emoji:look(c).emoji,last:c.last,cycle:c.cycle||0}))))}catch(_){}
+  if(typeof syncPush==='function')syncPush();
 }
 function localStore(){
   const KEY='haedum-v1';
@@ -565,10 +579,81 @@ function openFam(code){
   if(fam)pull();
 }
 function closeFam(){famOpen=false;$('#scrim').classList.remove('show');$('#fam').classList.remove('show');
-  setTimeout(()=>{if(!famOpen&&!sheet){$('#scrim').hidden=true}if(!famOpen)$('#fam').hidden=true},320)}
+  setTimeout(()=>{if(!famOpen&&!sheet&&!ntfOpen){$('#scrim').hidden=true}if(!famOpen)$('#fam').hidden=true},320)}
 $('#famBtn').onclick=()=>openFam();
 $('#famClose').onclick=closeFam;
 window.haedumJoin=code=>{if(fam&&fam.code===String(code).toUpperCase()){openFam();return}openFam(code)};
+
+/* ---------- 웹 알림 (켠 사람만 서버 사용, 안드로이드 앱은 자체 알림) ---------- */
+const VAPID='BJMe-UhDw6Cwz2L_M4qg2Mtt76ekFqAkWLo9sOHYm_x_o82dmOzFGAG90bmr5-x07VYXaDkr9KvwnJ2SY26TBhY';
+const PUSH_KEY='haedum-push';
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const pushOK='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+let ntfOpen=false,pushOn=!!ls.get(PUSH_KEY,false),pushBusy=false,pushTimer=null,pushSig='';
+const b64uBytes=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
+const pushChores=()=>chores.filter(c=>c.cycle).map(c=>({id:c.id,name:c.name,emoji:look(c).emoji,last:c.last,cycle:c.cycle}));
+async function pushSub(){const reg=await navigator.serviceWorker.ready;return reg.pushManager.getSubscription()}
+async function savePush(sub,force){
+  const j=sub.toJSON(),body={p_token:deviceToken(),p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth,
+    p_tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Seoul',p_chores:pushChores(),p_code:fam?fam.code:null};
+  const sig=JSON.stringify(body);if(!force&&sig===pushSig)return;
+  await rpc('haedum_push_save',body);pushSig=sig;
+}
+/* 집안일이 바뀔 때마다 (잠깐 모았다가) 서버에 일정 갱신 */
+function syncPush(){if(!pushOn)return;clearTimeout(pushTimer);pushTimer=setTimeout(async()=>{try{const s=await pushSub();if(s)await savePush(s)}catch(_){}},1500)}
+async function pushEnable(){
+  if(pushBusy)return;pushBusy=true;
+  try{
+    const perm=await Notification.requestPermission();   // 탭 바로 다음에 물어야 아이폰에서 창이 뜸
+    if(perm!=='granted'){paintNtf();return}
+    const reg=await navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready);
+    const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uBytes(VAPID)});
+    await savePush(sub,true);
+    pushOn=true;ls.set(PUSH_KEY,true);paintNtfBtn();paintNtf();showToast('알림을 켰어요');
+  }catch(e){paintNtf();showToast(e&&e.offline?errText(e):'알림을 켜지 못했어요. 잠시 후 다시 해 주세요')}
+  finally{pushBusy=false}
+}
+async function pushDisable(){
+  if(pushBusy)return;pushBusy=true;
+  try{await rpc('haedum_push_remove',{p_token:deviceToken()});const s=await pushSub().catch(()=>null);if(s)await s.unsubscribe().catch(()=>{});
+    pushOn=false;pushSig='';ls.del(PUSH_KEY);paintNtfBtn();paintNtf();showToast('알림을 껐어요')}
+  catch(e){showToast(errText(e))}
+  finally{pushBusy=false}
+}
+function paintNtfBtn(){const b=$('#ntfBtn');b.classList.toggle('on',pushOn);b.setAttribute('aria-label',pushOn?'알림 켜짐':'알림')}
+function paintNtf(){
+  const el=$('#ntfBody'),lead='<p class="fam-lead">주기를 넘긴 집안일이 있으면 다음 날 아침 9시쯤 알려 드려요.</p>';
+  if(isIOS&&!standalone){
+    el.innerHTML=lead+`<p class="fam-lead">아이폰은 해둠을 <b>홈 화면에 추가</b>해야 알림을 받을 수 있어요.</p>
+      <ol class="steps"><li>사파리 아래쪽 공유 버튼 누르기</li><li>‘홈 화면에 추가’ 누르기</li><li>홈 화면의 해둠 아이콘으로 열기</li><li>여기서 ‘알림 켜기’ 누르기</li></ol>
+      <p class="fine">iOS 16.4 이상에서 돼요. 지금 목록은 홈 화면 앱으로 옮겨지지 않을 수 있어요. 그럴 땐 가족 공유로 옮기면 편해요.</p>`;return}
+  if(!pushOK){el.innerHTML=lead+'<p class="fam-lead">이 브라우저에서는 알림을 받을 수 없어요.</p>';return}
+  if(Notification.permission==='denied'){
+    el.innerHTML=lead+`<p class="fam-lead">알림이 막혀 있어요. ${isIOS?'설정 → 알림 → 해둠':'브라우저 사이트 설정'}에서 알림을 허용한 뒤 다시 열어 주세요.</p>`;return}
+  if(pushOn){
+    el.innerHTML=`<div class="ntf-state"><i></i>알림 켜짐</div>${lead}
+      <button class="del" id="ntfOff" type="button">알림 끄기</button>
+      <p class="fine">집안일 목록과 주기가 해둠 서버에 저장돼요. 알림을 끄면 바로 지워져요. <a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></p>`;
+    $('#ntfOff').onclick=pushDisable;return}
+  el.innerHTML=lead+`<button class="btn big" id="ntfOn" type="button">알림 켜기</button>
+    <p class="fine">알림을 켜면 알림 보낼 주소와 집안일 이름·주기·마지막 날짜가 해둠 서버에 저장돼요. <a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></p>`;
+  $('#ntfOn').onclick=pushEnable;
+}
+function openNtf(){
+  if(sheet)closeSheet();if(famOpen)closeFam();ntfOpen=true;paintNtf();
+  $('#scrim').hidden=false;$('#ntf').hidden=false;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{$('#scrim').classList.add('show');$('#ntf').classList.add('show')}));
+}
+function closeNtf(){ntfOpen=false;$('#scrim').classList.remove('show');$('#ntf').classList.remove('show');
+  setTimeout(()=>{if(!ntfOpen&&!famOpen&&!sheet)$('#scrim').hidden=true;if(!ntfOpen)$('#ntf').hidden=true},320)}
+$('#ntfClose').onclick=closeNtf;
+if(!window.HaedumNative){
+  $('#ntfBtn').hidden=false;$('#ntfBtn').onclick=openNtf;paintNtfBtn();
+  // 켜 둔 상태인데 권한이나 구독이 사라졌으면 꺼진 것으로 표시
+  if(pushOn&&pushOK)(async()=>{const s=Notification.permission==='granted'?await pushSub().catch(()=>null):null;
+    if(!s){pushOn=false;ls.del(PUSH_KEY);paintNtfBtn()}else savePush(s,true).catch(()=>{})})();
+}
 
 /* 시작: 가족 공유를 켠 사람만 서버 목록을 씀 */
 if(fam){store=familyStore();pull()}else store=localStore();
@@ -577,6 +662,7 @@ paintFamBtn();
 
 /* 안드로이드 앱에서 호출: 뒤로가기 처리 / 앱으로 돌아왔을 때 새로고침 */
 window.haedumBack=()=>{
+  if(ntfOpen){closeNtf();return true}
   if(famOpen){closeFam();return true}
   if(sheet){closeSheet();return true}
   if(view==='history'){$('#backBtn').click();return true}

@@ -1,4 +1,4 @@
--- 해둠(com.nia.haedum) 가족 공유. Supabase 프로젝트 trip-agree 에 적용됨 (마이그레이션: haedum_family_sharing, haedum_history_limit_fix)
+-- 해둠(com.nia.haedum) 가족 공유. Supabase 프로젝트 trip-agree 에 적용됨 (마이그레이션: haedum_family_sharing, haedum_history_limit_fix, haedum_rename_updates_history, haedum_web_push, haedum_push_family)
 -- 테이블은 직접 접근 불가. 앱은 haedum_* 함수만 호출한다.
 
 create table public.haedum_families (
@@ -178,13 +178,29 @@ begin
   update public.haedum_families set updated_at = now() where code = m.family_code;
 end $$;
 
-create or replace function public.haedum_set_nickname(p_code text, p_token text, p_nickname text) returns void
-language plpgsql security definer set search_path = public, extensions as $$
+CREATE OR REPLACE FUNCTION public.haedum_set_nickname(p_code text, p_token text, p_nickname text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'extensions'
+AS $function$
 declare m public.haedum_members := public.haedum_me(p_code, p_token);
+  v_old text := m.nickname; v_new text := left(btrim(coalesce(p_nickname, '')), 20);
 begin
-  if coalesce(btrim(p_nickname), '') = '' then raise exception 'bad_nickname'; end if;
-  update public.haedum_members set nickname = left(btrim(p_nickname), 20) where id = m.id;
-end $$;
+  if v_new = '' then raise exception 'bad_nickname'; end if;
+  update public.haedum_members set nickname = v_new where id = m.id;
+  if v_old <> v_new and not exists (
+       select 1 from public.haedum_members where family_code = m.family_code and id <> m.id and nickname = v_old) then
+    update public.haedum_chores c set
+      last_by = case when c.last_by = v_old then v_new else c.last_by end,
+      history = (select coalesce(jsonb_agg(case when x->>'by' = v_old then jsonb_set(x, '{by}', to_jsonb(v_new)) else x end
+                                            order by x->>'d' desc), '[]'::jsonb)
+                   from jsonb_array_elements(c.history) x)
+    where c.family_code = m.family_code
+      and (c.last_by = v_old or c.history @> jsonb_build_array(jsonb_build_object('by', v_old)));
+    update public.haedum_families set updated_at = now() where code = m.family_code;
+  end if;
+end $function$;
 
 create or replace function public.haedum_leave(p_code text, p_token text) returns void
 language plpgsql security definer set search_path = public, extensions as $$
@@ -204,3 +220,140 @@ revoke all on function public.haedum_create_family(text, text, jsonb), public.ha
 grant execute on function public.haedum_create_family(text, text, jsonb), public.haedum_join_family(text, text, text),
   public.haedum_get(text, text), public.haedum_upsert_chore(text, text, jsonb), public.haedum_mark_done(text, text, text, date),
   public.haedum_delete_chore(text, text, text), public.haedum_set_nickname(text, text, text), public.haedum_leave(text, text) to anon, authenticated;
+
+
+-- ============ 웹 알림 (웹앱에서 알림 켠 기기만) ============
+-- 매시간 pg_cron 이 Edge Function haedum-push 를 부르고, 함수가 haedum_push_due() 로 보낼 대상을 받아 Web Push 를 보낸다.
+-- 비밀값(Vault): haedum_vapid_jwk (VAPID 개인키 JWK), haedum_cron_secret (cron → 함수 호출용). 여기에는 적지 않음.
+create extension if not exists pg_cron;
+create extension if not exists pg_net with schema extensions;
+
+create table public.haedum_push_subs (
+  token_hash   text primary key,
+  endpoint     text not null unique,
+  p256dh       text not null,
+  auth         text not null,
+  tz           text not null default 'Asia/Seoul',
+  chores       jsonb not null default '[]'::jsonb,   -- [{id,name,emoji,last,cycle}] 혼자 쓰는 기기용
+  family_code  text,                                  -- 가족 공유 중이면 서버의 가족 목록을 봄
+  sent         jsonb not null default '{}'::jsonb,   -- {chore id: 알림 보낸 last 날짜}
+  fail_count   int not null default 0,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  last_sent_at timestamptz
+);
+alter table public.haedum_push_subs enable row level security;
+revoke all on public.haedum_push_subs from anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.haedum_push_save(p_token text, p_endpoint text, p_p256dh text, p_auth text, p_tz text, p_chores jsonb, p_code text DEFAULT NULL::text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'extensions'
+AS $function$
+declare v_tz text := coalesce(nullif(btrim(p_tz), ''), 'Asia/Seoul'); v_chores jsonb; v_code text;
+begin
+  if p_token is null or char_length(p_token) < 32 then raise exception 'bad_token'; end if;
+  if p_endpoint is null or char_length(p_endpoint) > 1000 or p_endpoint !~
+     '^https://([a-z0-9-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)/'
+  then raise exception 'bad_endpoint'; end if;
+  if char_length(coalesce(p_p256dh, '')) not between 80 and 100 or char_length(coalesce(p_auth, '')) not between 16 and 30 then raise exception 'bad_keys'; end if;
+  if not exists (select 1 from pg_timezone_names where name = v_tz) then v_tz := 'Asia/Seoul'; end if;
+  -- 그 가족의 진짜 구성원일 때만 가족 목록을 연결
+  select m.family_code into v_code from public.haedum_members m
+   where m.family_code = upper(btrim(p_code)) and m.token_hash = public.haedum_hash(p_token);
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', left(e->>'id', 40), 'name', left(e->>'name', 30), 'emoji', left(coalesce(e->>'emoji', ''), 16),
+           'last', e->>'last', 'cycle', (e->>'cycle')::int)), '[]'::jsonb)
+    into v_chores
+    from (select e from jsonb_array_elements(coalesce(p_chores, '[]'::jsonb)) e
+           where (e->>'last') ~ '^\d{4}-\d{2}-\d{2}$' and coalesce((e->>'cycle')::int, 0) between 1 and 365
+           limit 200) s;
+  delete from public.haedum_push_subs where endpoint = p_endpoint and token_hash <> public.haedum_hash(p_token);
+  insert into public.haedum_push_subs as s (token_hash, endpoint, p256dh, auth, tz, chores, family_code, updated_at)
+  values (public.haedum_hash(p_token), p_endpoint, p_p256dh, p_auth, v_tz, v_chores, v_code, now())
+  on conflict (token_hash) do update set endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth,
+    tz = excluded.tz, chores = excluded.chores, family_code = excluded.family_code, updated_at = now(), fail_count = 0;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.haedum_push_remove(p_token text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'extensions'
+AS $function$
+begin
+  if p_token is null or char_length(p_token) < 32 then raise exception 'bad_token'; end if;
+  delete from public.haedum_push_subs where token_hash = public.haedum_hash(p_token);
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.haedum_push_due()
+ RETURNS TABLE(token_hash text, endpoint text, p256dh text, auth text, due jsonb)
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  with src as (
+    -- 가족 구성원이면 가족 목록, 아니면 기기가 보낸 목록
+    select s.token_hash, c.id, c.name, coalesce(c.emoji, '') emoji, c.last, c.cycle
+      from public.haedum_push_subs s
+      join public.haedum_members m on m.family_code = s.family_code and m.token_hash = s.token_hash
+      join public.haedum_chores c on c.family_code = s.family_code
+     where c.cycle between 1 and 365
+    union all
+    select s.token_hash, e->>'id', e->>'name', coalesce(e->>'emoji', ''), (e->>'last')::date, (e->>'cycle')::int
+      from public.haedum_push_subs s, jsonb_array_elements(s.chores) e
+     where not exists (select 1 from public.haedum_members m where m.family_code = s.family_code and m.token_hash = s.token_hash)
+  )
+  select s.token_hash, s.endpoint, s.p256dh, s.auth,
+         jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'emoji', x.emoji, 'last', to_char(x.last, 'YYYY-MM-DD'), 'cycle', x.cycle) order by x.name)
+    from public.haedum_push_subs s join src x on x.token_hash = s.token_hash
+   where (now() at time zone s.tz)::time >= time '09:00'
+     and x.last + (x.cycle + 1) = (now() at time zone s.tz)::date
+     and (s.sent->>x.id) is distinct from to_char(x.last, 'YYYY-MM-DD')
+   group by s.token_hash, s.endpoint, s.p256dh, s.auth
+$function$;
+
+CREATE OR REPLACE FUNCTION public.haedum_push_result(p_token_hash text, p_status integer, p_due jsonb)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if p_status in (404, 410) then
+    delete from public.haedum_push_subs where token_hash = p_token_hash;
+  elsif p_status between 200 and 299 then
+    update public.haedum_push_subs s set
+      sent = s.sent || (select coalesce(jsonb_object_agg(d->>'id', d->>'last'), '{}'::jsonb) from jsonb_array_elements(p_due) d),
+      last_sent_at = now(), fail_count = 0
+    where s.token_hash = p_token_hash;
+  else
+    update public.haedum_push_subs set fail_count = fail_count + 1 where token_hash = p_token_hash;
+    delete from public.haedum_push_subs where token_hash = p_token_hash and fail_count >= 20;
+  end if;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.haedum_push_config()
+ RETURNS jsonb
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'vault'
+AS $function$
+  select jsonb_build_object(
+    'jwk', (select decrypted_secret::jsonb from vault.decrypted_secrets where name = 'haedum_vapid_jwk'),
+    'cron', (select decrypted_secret from vault.decrypted_secrets where name = 'haedum_cron_secret'))
+$function$;
+
+revoke all on function public.haedum_push_save(text, text, text, text, text, jsonb, text), public.haedum_push_remove(text) from public;
+grant execute on function public.haedum_push_save(text, text, text, text, text, jsonb, text), public.haedum_push_remove(text) to anon, authenticated;
+revoke all on function public.haedum_push_due(), public.haedum_push_result(text, int, jsonb), public.haedum_push_config() from public, anon, authenticated;
+grant execute on function public.haedum_push_due(), public.haedum_push_result(text, int, jsonb), public.haedum_push_config() to service_role;
+
+-- 매시 5분 (함수가 사람마다 현지 9시 이후인지 판단)
+select cron.schedule('haedum-push', '5 * * * *', $$
+  select net.http_post(
+    url := 'https://ofddzgicbvogshfzfmbo.supabase.co/functions/v1/haedum-push',
+    headers := jsonb_build_object('Content-Type','application/json','x-cron-secret',(select decrypted_secret from vault.decrypted_secrets where name='haedum_cron_secret')),
+    body := '{}'::jsonb, timeout_milliseconds := 60000)
+$$);
